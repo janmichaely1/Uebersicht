@@ -90,6 +90,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:0 clamp(1
 .card{background:var(--card);border-radius:22px;padding:clamp(16px,3vw,30px);box-shadow:0 10px 40px #0006;border-top:10px solid var(--rose)}
 .card .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline;color:var(--soft);font-size:16px}
 .card h2{font-size:clamp(26px,3.4vw,36px);color:var(--ink);margin:4px 0 12px}
+.hrow{display:flex;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;margin:4px 0 12px}
+.card .hrow h2{margin:0}
+.swap{min-height:42px;padding:6px 14px;border-radius:21px;border:2px solid #c98d00;background:light-dark(#fff3c4,#4a3b12);color:light-dark(#5b3f00,#ffe9a8);font:inherit;font-size:17px;font-weight:700;cursor:pointer;white-space:nowrap}
+.swap:active{transform:scale(.96)}
+.swap:disabled{border-color:var(--line);background:none;color:var(--soft);opacity:.7;cursor:default}
 .stars{color:#e3a600;letter-spacing:2px;font-size:20px}
 .qt{font-size:clamp(19px,2.2vw,22px);margin:0 0 14px;max-width:62ch}
 .img{display:flex;justify-content:center;margin:6px 0 18px}
@@ -119,7 +124,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:0 clamp(1
 </style>
 <section class="card" aria-live="polite">
   <div class="top"><span id="floorName"></span><span class="stars" id="stars"></span></div>
-  <h2 id="title">Ebene 1</h2>
+  <div class="hrow"><h2 id="title">Ebene 1</h2><button class="swap" id="swapBtn" type="button"><span aria-hidden="true">🔄</span> <span>Neue Aufgabe</span></button></div>
   <p class="qt" id="qText"></p>
   <div class="img" id="qImg"></div>
   <div class="answers" id="answers"></div>
@@ -1775,12 +1780,15 @@ function drawTower() {
 }
 
 // ---------- Rätsel ----------
-function newPuzzle() {
+// Die laufende Aufgabe wird gespeichert: Nach Menü, Übersicht oder Neuladen ist es dieselbe.
+function saveCur() { S.cur = { L: S.level, t: P.t, img: P.img, o: P.o, a: P.a, g: P.g, help: P.help, ice: P.ice, sw: P.sw, gl: P.gl, bl: P.bl }; save(); }
+function newPuzzle(swap) {
   if (S.level > (S.hi || 0)) { S.hi = S.level; save(); }
   // Überraschungen bei jedem Aufstieg, auch auf schon besuchten Ebenen (nicht nach Fallen oder Neuladen)
   if (climbed) { climbed = false; if (Math.random() < dragonChance()) setTimeout(spawnDragon, 1500 + Math.random() * 3000); if (Math.random() < itemChance(S.level)) setTimeout(findItem, 250); else if (roll(4, (S.found || []).length < ITEMS.length)) setTimeout(goldFind, 350); }
-  const help = pickHelp();
-  P = puzzleFor(help === 11 ? S.level - 10 : S.level, recent); P.help = help; P.gone = 0; recent = [P.g, ...recent].slice(0, 3); sel = -1;
+  const old = !swap && S.cur && S.cur.L === S.level && Array.isArray(S.cur.o) ? S.cur : null;
+  if (old) { P = { t: old.t, img: old.img, o: old.o, a: old.a, g: old.g, help: old.help, ice: old.ice, sw: old.sw, gone: 0, gl: [], bl: [] }; }
+  else { const help = pickHelp(); P = puzzleFor(help === 11 ? S.level - 10 : S.level, recent); P.help = help; P.gone = 0; P.gl = []; P.bl = []; P.sw = swap ? 1 : 0; } recent = [P.g, ...recent].slice(0, 3); sel = -1;
   const L = S.level, z = zone(L);
   $('lvlBadge').textContent = `Ebene ${L} von ${MAX}`;
   $('title').textContent = `Rätsel der Ebene ${L}`;
@@ -1791,8 +1799,12 @@ function newPuzzle() {
   $('answers').innerHTML = P.o.map((o, i) => `<button class="ans" type="button" aria-pressed="false" data-i="${i}"><span class="l">${'ABCD'[i]}</span><span>${o}</span></button>`).join('');
   $('goBtn').disabled = true;
   const c = document.querySelector('.card'); c.classList.remove('appear', 'shake'); void c.offsetWidth; c.classList.add('appear');
-  startHelp(P);
+  if (old) { (old.gl || []).forEach(([i, k]) => gone(i, k)); bloom(old.bl || []); }
+  const sb = $('swapBtn'); sb.disabled = !!P.sw; sb.lastElementChild.textContent = P.sw ? 'Schon getauscht' : 'Neue Aufgabe';
+  saveCur(); startHelp(P);
 }
+function swapPuzzle() { if (!P || P.sw || !idle()) return; newPuzzle(true); }
+$('swapBtn').addEventListener('click', swapPuzzle);
 function choose(i) {
   const b0 = document.querySelector(`.ans[data-i="${i}"]`); if (busy || !b0 || b0.classList.contains('gone')) return;
   if (P.help === 8 && i !== P.a && P.gone < 2) { P.help = -1; return void zap(i); }
@@ -1833,6 +1845,7 @@ function check() {
 function decide() {
   const L = S.level;
   if (sel === P.a) {
+    delete S.cur;
     if (L === MAX) { S.won = true; save(); return showWin(); }
     const two = L % 10 >= 1 && L % 10 <= 8 && roll(9);
     S.level = L + (two ? 2 : 1); climbed = true;
@@ -1844,6 +1857,7 @@ function decide() {
   }
   const b = base(L);
   if (P.gone < 2 && !P.ice && roll(1)) { P.ice = 1; const i = sel; busy = true; return void visit(1, document.querySelector(`.ans[data-i="${i}"]`), 'ice').then(() => { busy = false; gone(i, 'ice'); }); }
+  delete S.cur; save();
   if (L === b) return dialog(`<div class="wiz">🦉</div><h2 class="wrong">Leider nicht richtig.</h2><p>Richtig wäre gewesen:</p>${solHTML()}<p>Auf Ebene ${L} fällst du nicht hinunter. Du bekommst ein neues Rätsel.</p><div class="row"><button data-act="close" type="button">Neues Rätsel</button></div>`, next);
   if (S.shield) {
     busy = true;
@@ -2149,9 +2163,11 @@ async function visit(t, el, kind) {
 const wrongLeft = () => [...document.querySelectorAll('.ans:not(.gone)')].map(b => +b.dataset.i).filter(i => i !== P.a);
 function gone(i, kind) {
   const b = document.querySelector(`.ans[data-i="${i}"]`); if (!b || b.classList.contains('gone')) return;
-  b.classList.add('gone', 'g-' + kind); b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-pressed', 'false'); P.gone++;
+  b.classList.add('gone', 'g-' + kind); b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-pressed', 'false'); P.gone++; P.gl.push([i, kind]);
   if (sel === i) { sel = -1; $('goBtn').disabled = true; }
+  saveCur();
 }
+function bloom(l) { P.bl = l; l.forEach(i => { const b = document.querySelector(`.ans[data-i="${i}"]`); if (b) b.classList.add('bloom'); }); }
 const idle = () => !busy && !$('ov').classList.contains('on') && !document.querySelector('.chestov');
 async function takeAway(p, t, kind, n) {
   for (const i of shuf(wrongLeft()).slice(0, n)) { if (P !== p || !idle()) return; await visit(t, document.querySelector(`.ans[data-i="${i}"]`), kind); if (P !== p || !idle()) return; gone(i, kind); }
@@ -2162,12 +2178,12 @@ function startHelp(p) {
     if (P !== p) return clearInterval(t);
     if (!idle() || document.hidden) return;
     n += .5; if (n < (sec || 1) / (window.raetselturmEile || 1)) return;
-    clearInterval(t); const h = p.help; p.help = -1;
+    clearInterval(t); const h = p.help; p.help = -1; if (h === 11 || h === 12) saveCur();
     if (h === 0) takeAway(p, 0, 'fire', 1);
     else if (h === 3) takeAway(p, 3, 'dark', 1);
     else if (h === 10) takeAway(p, 10, 'fire', 2);
     else if (h === 11) visit(11, document.querySelector('.card h2'), 'sugar');
-    else if (h === 6) visit(6, $('answers'), 'blossom').then(() => { if (P === p) [p.a, ...shuf(wrongLeft()).slice(0, 2)].forEach(i => { const b = document.querySelector(`.ans[data-i="${i}"]`); if (b) b.classList.add('bloom'); }); });
+    else if (h === 6) visit(6, $('answers'), 'blossom').then(() => { if (P === p && S.cur) { bloom([p.a, ...shuf(wrongLeft()).slice(0, 2)]); saveCur(); } });
     else if (h === 12) visit(12, $('answers'), 'moon').then(() => moonbeam(p));
   }, 500);
 }
