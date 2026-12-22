@@ -1644,23 +1644,25 @@ function decide() {
     });
     return;
   }
-  if (roll(2, L - b >= 3)) { // Ranken fangen den Sturz ab
-    const e = L - 2; S.level = e; save(); busy = true;
+  // Sturz: zufällig 2 bis 5 Ebenen, aber höchstens bis zur Ebene 1, 11, 21 … darunter
+  const land = Math.max(b, L - 2 - Math.floor(Math.random() * 4));
+  if (roll(2, L - land >= 2)) { // Ranken fangen den Sturz ab
+    const e = L - 1; S.level = e; save(); busy = true;
     return void fallFx(0, (L - 1) % 10, (e - 1) % 10).then(() => visit(2, $('kid'), 'leaf')).then(() => { busy = false; shownLevel = e; drawTower(); dialog(`<div class="wiz">🌿</div><h2 class="wrong">Aufgefangen!</h2><p>Grüne Ranken haben dich festgehalten. Du bist nur bis auf <b>Ebene ${e}</b> gefallen.</p><p>Richtig wäre gewesen:</p>${solHTML()}<div class="row"><button data-act="close" type="button">Wieder hinaufklettern</button></div>`, next); });
   }
-  if (roll(7, L - b >= 2)) { // Welle spült wieder ein Stück hinauf
-    const e = Math.floor((L + b) / 2); S.level = e; save(); busy = true;
-    return void fallFx(0, (L - 1) % 10, (b - 1) % 10).then(() => visit(7, $('kid'), 'wave')).then(() => { busy = false; shownLevel = b; drawTower(); dialog(`<div class="wiz">🌊</div><h2 class="wrong">Platsch!</h2><p>Du bist tief gefallen, aber eine große Welle hat dich wieder hinaufgespült, bis auf <b>Ebene ${e}</b>.</p><p>Richtig wäre gewesen:</p>${solHTML()}<div class="row"><button data-act="close" type="button">Wieder hinaufklettern</button></div>`, next); });
+  if (roll(7, L - land >= 2)) { // Welle spült wieder ein Stück hinauf
+    const e = Math.floor((L + land) / 2); S.level = e; save(); busy = true;
+    return void fallFx(0, (L - 1) % 10, (land - 1) % 10).then(() => visit(7, $('kid'), 'wave')).then(() => { busy = false; shownLevel = land; drawTower(); dialog(`<div class="wiz">🌊</div><h2 class="wrong">Platsch!</h2><p>Du bist tief gefallen, aber eine große Welle hat dich wieder hinaufgespült, bis auf <b>Ebene ${e}</b>.</p><p>Richtig wäre gewesen:</p>${solHTML()}<div class="row"><button data-act="close" type="button">Wieder hinaufklettern</button></div>`, next); });
   }
-  S.level = b; save();
+  S.level = land; save();
   const kind = Math.floor(Math.random() * 3);
   const TXT = [
-    ['🕳️', 'Rumms – eine Falltür!', `Unter dir hat sich eine Falltür geöffnet. Du bist hinuntergefallen bis auf <b>Ebene ${b}</b>.`],
-    ['💥', 'PUFF!', `Der Zauber ist schiefgegangen und hat dich durch den Turm geschleudert, hinunter auf <b>Ebene ${b}</b>.`],
-    ['👻', 'Buh!', `Das Turmgespenst hat dich erschreckt! Du bist die Treppe hinuntergerannt bis auf <b>Ebene ${b}</b>.`]][kind];
+    ['🕳️', 'Rumms – eine Falltür!', `Unter dir hat sich eine Falltür geöffnet. Du bist hinuntergefallen bis auf <b>Ebene ${land}</b>.`],
+    ['💥', 'PUFF!', `Der Zauber ist schiefgegangen und hat dich durch den Turm geschleudert, hinunter auf <b>Ebene ${land}</b>.`],
+    ['👻', 'Buh!', `Das Turmgespenst hat dich erschreckt! Du bist die Treppe hinuntergerannt bis auf <b>Ebene ${land}</b>.`]][kind];
   busy = true;
-  fallFx(kind, (L - 1) % 10, (b - 1) % 10).then(() => {
-    busy = false; shownLevel = b; drawTower();
+  fallFx(kind, (L - 1) % 10, (land - 1) % 10).then(() => {
+    busy = false; shownLevel = land; drawTower();
     dialog(`<div class="wiz">${TXT[0]}</div><h2 class="wrong">${TXT[1]}</h2><p>${TXT[2]}</p><p>Richtig wäre gewesen:</p>${solHTML()}<div class="row"><button data-act="close" type="button">Wieder hinaufklettern</button></div>`, next);
   });
 }
@@ -1737,7 +1739,7 @@ function showMenu(msg = '') {
   const L = S.level;
   dialog(`<div class="wiz">🧙</div><h2>Willkommen im Turm!</h2>
 <p>Ich bin <b>Mathematicus</b>, der alte Zauberer. Ich wohne ganz oben in meinem riesigen, kreisrunden Turm. Er hat 100 Ebenen, und darüber liegt die geheimnisvolle <b>Turmspitze</b> mit 20 weiteren Ebenen. Auf jeder wartet ein Rätsel.</p>
-<p>Wählst du eine falsche Antwort, fällst du hinunter auf die Ebene 1, 11, 21, 31 … die direkt unter dir liegt. Auf diesen Ebenen selbst fällst du nicht. Alle 10 Ebenen verrate ich dir ein <b>Zauberwort</b>.</p>
+<p>Wählst du eine falsche Antwort, fällst du 2 bis 5 Ebenen hinunter, aber nie tiefer als bis zur nächsten Ebene 1, 11, 21, 31 … unter dir. Auf diesen Ebenen selbst fällst du nicht. Alle 10 Ebenen verrate ich dir ein <b>Zauberwort</b>.</p>
 <div class="row">${L > 1 && !S.won ? `<button data-act="cont" type="button">Weiterspielen auf Ebene ${L}</button>` : ''}<button data-act="fresh" type="button" class="${L > 1 && !S.won ? 'sec' : ''}">Ganz unten beginnen</button></div>
 ${(S.found || []).length || (S.dragons || []).length ? '<p class="msg">Achtung: Beim Neustart ganz unten verschwinden alle Drachen und Schätze.</p>' : ''}
 <form id="pwForm" class="row" autocomplete="off"><input id="pwIn" aria-label="Zauberwort" placeholder="Zauberwort" autocapitalize="characters" spellcheck="false"><button type="submit" class="sec">Mit Zauberwort starten</button></form>
@@ -1903,9 +1905,9 @@ window.raetselturmDrache = spawnDragon; // zum Testen
 // ---------- Geheime Drachenkräfte (im Spiel nirgends erklärt) ----------
 // Jeder Drache hat zusätzlich zum Retten eine eigene Kraft, je 5 %:
 // 0 Feuer: verbrennt zu Beginn 1 falsche Antwort · 1 Eis: friert die falsche Antwort ein, man darf noch einmal wählen
-// 2 Wald: Ranken, Sturz nur 2 Ebenen · 3 Nacht: nach 20 s verschwindet 1 falsche Antwort im Dunkeln · 4 Gold: findet einen Schatz
+// 2 Wald: Ranken, Sturz nur 1 Ebene · 3 Nacht: nach 20 s verschwindet 1 falsche Antwort im Dunkeln · 4 Gold: findet einen Schatz
 // 5 Regenbogen: fängt den nächsten Fehler in dieser 10er-Stufe ab · 6 Blüten: Blüten auf 3 Antworten, die richtige ist dabei
-// 7 Meer: Welle spült nach dem Sturz den halben Weg hinauf · 8 Gewitter: Blitz trifft eine angetippte falsche Antwort vor dem Abgeben
+// 7 Meer: Welle spült nach dem Sturz den halben Weg wieder hinauf · 8 Gewitter: Blitz trifft eine angetippte falsche Antwort vor dem Abgeben
 // 9 Wolke: 2 Ebenen hinauf · 10 Lava: nach 30 s schmelzen 2 falsche Antworten · 11 Zucker: leichteres Rätsel (10 Ebenen tiefer)
 // 12 Mondsilber: nach 45 s wandert ein Mondstrahl über die Antworten und verweilt auf der richtigen
 const SKILL = .05;
