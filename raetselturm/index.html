@@ -1125,21 +1125,287 @@ G.zwischen = d => {
     () => mk(`Welche Zahl liegt genau <b>zwischen</b> ${t - 1} und ${t + 1}?`, '', t, [t - 2, t + 2, t + 10, t - 10])][v]();
 };
 
+// ================= Neue Rätselarten für Ebene 30–80 (Ideen: Känguru Kl. 3/4, 2013–2025) =================
+const PAL = ['#e2413b', '#3d7bd9', '#f5c400', '#36a46b', '#9a5bd1', '#ff9a3c'];
+const same = (a, b) => a.join() === b.join();
+const permsOf = a => a.length < 2 ? [a] : a.flatMap((x, i) => permsOf([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p]));
+
+// 1 Windrad: dasselbe Windrad, nur weitergedreht
+G.windrad = d => {
+  const n = d < 2 ? 4 : d === 2 ? 5 : 6;
+  const draw = c => svg(100, 100, `<g transform="translate(50,50)">${c.map((k, i) => `<path transform="rotate(${i * 360 / n})" d="M0,0 L-3,-44 L${n === 4 ? 25 : n === 5 ? 21 : 18},-27Z" fill="${PAL[k]}" stroke="#333" stroke-width="2" stroke-linejoin="round"/>`).join('')}<circle r="5" fill="#fff" stroke="#333" stroke-width="2"/></g>`);
+  const rots = c => c.map((_, i) => [...c.slice(i), ...c.slice(0, i)]);
+  const base = shuf(n === 4 ? [0, 1, 2, 3] : n === 5 ? [0, 0, 1, 2, 3] : [0, 0, 1, 1, 2, 3]);
+  const right = pick(rots(base).slice(1).filter(r => !same(r, base))), wrong = [];
+  while (wrong.length < 3) { const w = shuf(base); if (![base, ...wrong].some(x => rots(x).some(r => same(r, w)))) wrong.push(w); }
+  return mkPic('Oben auf dem Turm dreht sich dieses Windrad. Auf welchem Bild ist <b>dasselbe</b> Windrad zu sehen, nur weitergedreht?', `<div style="width:100%;max-width:145px;margin:0 auto">${draw(base)}</div>`, draw(right), wrong.map(draw));
+};
+
+// 2 Kartenreihe: Karten wegnehmen, Reihenfolge bleibt
+G.kartenweg = d => {
+  const n = d < 2 ? 5 : d === 2 ? 6 : 7, r = d < 2 ? 2 : d === 2 ? 2 : 3, m = n - r;
+  const ks = shuf(['star', 'moon', 'apple', 'crystal', 'mushroom', 'feather', 'egg', 'orb', 'book']).slice(0, n);
+  const row = a => svg(a.length * 42 + 6, 62, a.map((k, i) => `<rect x="${4 + i * 42}" y="3" width="38" height="56" rx="6" fill="#fffdf5" stroke="#6b4a2b" stroke-width="2"/>${IC[k](23 + i * 42, 31, 30)}`).join(''));
+  const keep = shuf([...Array(n).keys()]).slice(0, m).sort((a, b) => a - b).map(i => ks[i]), wrong = [];
+  while (wrong.length < 3) {
+    const s = shuf([...Array(n).keys()]).slice(0, m).sort((a, b) => a - b), i = ri(0, m - 2), w = s.slice(); [w[i], w[i + 1]] = [w[i + 1], w[i]];
+    if (d < 2 && Math.random() < .4) w.reverse();
+    const q = w.map(x => ks[x]); if (w.every((x, j) => !j || x > w[j - 1]) || wrong.some(z => same(z, q))) continue; wrong.push(q);
+  }
+  return mkPic(`Mathematicus nimmt ${r === 2 ? 'zwei' : 'drei'} Karten weg und schiebt die anderen zusammen. Die <b>Reihenfolge</b> ändert er nicht. Wie kann die Reihe jetzt aussehen?`, `<div style="width:100%;max-width:${n * 76}px;margin:0 auto">${row(ks)}</div>`, row(keep), wrong.map(row));
+};
+
+// 3 Scheibenturm: Scheiben nacheinander wegnehmen
+G.scheiben = d => {
+  const n = d < 2 ? 5 : 6, k = d < 3 ? 2 : 3, cols = shuf([0, 1, 2, 3, 4, 5]).slice(0, n); // cols[0] = unten
+  const draw = (c, big) => svg(100, n * 15 + 22, c.map((q, i) => { const y = n * 15 + 4 - (i + 1) * 15 + 8; return `<path d="M14,${y} v13 a36,7 0 0 0 72,0 v-13Z" fill="${PAL[q]}" stroke="#333" stroke-width="1.8"/><ellipse cx="50" cy="${y}" rx="36" ry="7" fill="${PAL[q]}" stroke="#333" stroke-width="1.8"/>`; }).join(''));
+  for (; ;) {
+    const st = []; for (let i = 0; i < k; i++) st.push(ri(2, n - i - 1));
+    const go = (a, s) => s.reduce((x, p) => x.filter((_, i) => i !== p - 1), a), right = go(cols, st), wrong = [];
+    const add = w => { if (w.length === right.length && !same(w, right) && !wrong.some(z => same(z, w))) wrong.push(w); };
+    add(go(cols.slice().reverse(), st).reverse());
+    const uniq = [...new Set(st)]; if (uniq.length === k) add(cols.filter((_, i) => !st.includes(i + 1)));
+    for (let t = 0; t < 60 && wrong.length < 3; t++) add(go(cols, st.map((p, i) => Math.max(1, Math.min(n - i, p + ri(-1, 1))))));
+    if (wrong.length < 3) continue;
+    const say = st.map((p, i) => i === 0 ? `Zuerst nimmt Mathematicus die <b>${p}. Scheibe von unten</b> weg.` : `Vom neuen Turm nimmt er ${i === 1 ? 'dann' : 'zum Schluss'} die <b>${p}. Scheibe von unten</b> weg.`);
+    return mkPic(`${say.join(' ')} Wie sieht der Turm jetzt aus?`, `<div style="width:100%;max-width:${d < 3 ? 135 : 112}px;margin:0 auto">${draw(cols)}</div>`, draw(right), wrong.slice(0, 3).map(w => draw(w)));
+  }
+};
+
+// 4 Zauberfolien: zwei oder drei Folien mit dunklen Feldern über die Bilder schieben
+G.folien = d => {
+  const cw = d === 2 ? 4 : 3, ch = 3, N = cw * ch, f = d === 3 ? 3 : 2, s = 30;
+  const ks = shuf(['star', 'moon', 'apple', 'crystal', 'mushroom', 'feather', 'egg', 'orb', 'book', 'pumpkin', 'cookie', 'cube']).slice(0, N), free = ri(0, N - 1);
+  const own = shuf([...Array(N)].map((_, i) => i % f)), foil = [...Array(f)].map((_, j) => own.map((o, i) => i !== free && (o === j || Math.random() < .15)));
+  if (foil.some(x => x.filter(Boolean).length < (f === 3 ? 2 : 3))) return G.folien(d);
+  const cell = (i, x0, y0) => [x0 + (i % cw) * s, y0 + Math.floor(i / cw) * s];
+  const box = (x0, fill, inner) => `<rect x="${x0}" y="6" width="${cw * s}" height="${ch * s}" fill="${fill}"/>${inner}<path d="${[...Array(cw + 1)].map((_, i) => `M${x0 + i * s},6 v${ch * s}`).join(' ')} ${[...Array(ch + 1)].map((_, i) => `M${x0},${6 + i * s} h${cw * s}`).join(' ')}" stroke="#6b4a2b" stroke-width="1.6" fill="none"/>`;
+  const W = cw * s, gap = 34; let x = 4, out = box(x, '#fffdf5', ks.map((k, i) => { const [a, b] = cell(i, x, 6); return IC[k](a + s / 2, b + s / 2, 25); }).join(''));
+  foil.forEach(fo => { x += W + gap; out += `<path d="M${x - 9},51 h-16 m0,0 l7,-6 m-7,6 l7,6" stroke="#c0392b" stroke-width="3.5" fill="none" stroke-linecap="round"/>` + box(x, '#dff3ff', fo.map((b, i) => { const [a, c] = cell(i, x, 6); return b ? `<rect x="${a}" y="${c}" width="${s}" height="${s}" fill="#2b2440"/>` : ''; }).join('')); });
+  const one = foil.map(fo => shuf(ks.filter((_, i) => i !== free && !fo[i]))).flat();
+  return mkPic(`Links siehst du ${N} Bilder. Mathematicus schiebt ${f === 2 ? 'beide' : 'alle drei'} durchsichtigen Folien genau darüber. Die dunklen Felder verdecken die Bilder. Welches Bild ist dann <b>noch zu sehen</b>?`, `<div style="width:100%;max-width:${d === 3 ? 640 : 500}px;margin:0 auto">${svg(x + W + 4, ch * s + 12, out)}</div>`, picK(ks[free]), [...new Set([...shuf(one), ...shuf(ks.filter((_, i) => i !== free))])].slice(0, 3).map(picK));
+};
+
+// 5 Loch in der Mauer: welches Stück passt?
+const cellsKey = c => { const mx = Math.min(...c.map(p => p[0])), my = Math.min(...c.map(p => p[1])); return c.map(p => (p[0] - mx) + ':' + (p[1] - my)).sort().join(' '); };
+const rotC = c => c.map(([x, y]) => [-y, x]), mirC = c => c.map(([x, y]) => [-x, y]);
+const allC = c => { const r = []; let a = c; for (let m = 0; m < 2; m++) { for (let i = 0; i < 4; i++) { r.push(cellsKey(a)); a = rotC(a); } a = mirC(a); } return r; };
+const growC = (n, w, h) => { const c = [[ri(0, w - 1), ri(0, h - 1)]]; while (c.length < n) { const [x, y] = pick(c), [dx, dy] = pick([[1, 0], [-1, 0], [0, 1], [0, -1]]), q = [x + dx, y + dy]; if (q[0] >= 0 && q[1] >= 0 && q[0] < w && q[1] < h && !c.some(p => same(p, q))) c.push(q); } return c; };
+G.loch = d => {
+  const n = d < 2 ? 4 : d === 2 ? 5 : 6, w = 4, h = 3, hole = growC(n, w, h), keys = [allC(hole)], wrong = [];
+  for (let t = 0; t < 900 && wrong.length < 3; t++) { const c = growC(n, w, h), k = cellsKey(c); if (keys.some(a => a.includes(k))) continue; keys.push(allC(c)); wrong.push(c); }
+  const s = 26, wall = svg(6 * s + 6, 5 * s + 6, `<rect x="3" y="3" width="${6 * s}" height="${5 * s}" fill="#b5a993" stroke="#4a3a26" stroke-width="3"/>` + [...Array(30)].map((_, i) => [i % 6, Math.floor(i / 6)]).map(([x, y]) => hole.some(p => p[0] + 1 === x && p[1] + 1 === y) ? `<rect x="${3 + x * s}" y="${3 + y * s}" width="${s}" height="${s}" fill="#1b1530"/>` : `<rect x="${3 + x * s}" y="${3 + y * s}" width="${s}" height="${s}" fill="#b5a993" stroke="#7a6d58" stroke-width="1.2"/>`).join(''));
+  const piece = c0 => { const c = d === 3 ? [c0, rotC(c0), rotC(rotC(c0)), rotC(rotC(rotC(c0)))][ri(1, 3)] : c0, mx = Math.min(...c.map(p => p[0])), my = Math.min(...c.map(p => p[1])), W = Math.max(...c.map(p => p[0])) - mx + 1, H = Math.max(...c.map(p => p[1])) - my + 1; return svg(110, 88, c.map(([x, y]) => `<rect x="${55 - W * 10.5 + (x - mx) * 21}" y="${44 - H * 10.5 + (y - my) * 21}" width="21" height="21" fill="#d8a35c" stroke="#5b3a1a" stroke-width="1.8"/>`).join('')); };
+  return mkPic(`In der Turmmauer ist ein Loch. Welches Stück passt <b>genau</b> hinein?${d === 3 ? ' Achtung: Die Stücke sind gedreht!' : ''}`, `<div style="width:100%;max-width:${d === 3 ? 205 : 235}px;margin:0 auto">${wall}</div>`, piece(hole), wrong.map(piece));
+};
+
+// 6 Zauberstrahl: wird an Spiegeln abgelenkt
+G.strahlweg = d => {
+  const n = d < 2 ? 4 : 5, need = d < 2 ? 2 : d === 2 ? 3 : 4, s = 34;
+  const run = (g, r0) => { let x = 0, y = r0, dx = 1, dy = 0, hit = 0, path = []; for (let t = 0; t < 60; t++) { if (x < 0 || y < 0 || x >= n || y >= n) return { x, y, hit, path }; const m = g[y][x]; path.push([x, y]); if (m === '/') { [dx, dy] = [-dy, -dx]; hit++; } else if (m === '\\') { [dx, dy] = [dy, dx]; hit++; } x += dx; y += dy; } return null; };
+  for (; ;) {
+    const g = [...Array(n)].map(() => [...Array(n)].map(() => Math.random() < .32 ? pick(['/', '\\']) : '')), r0 = ri(0, n - 1), e = run(g, r0);
+    if (!e || e.hit !== need || (e.x === -1 && e.y === r0) || new Set(e.path.map(String)).size !== e.path.length) continue;
+    const all = []; for (let i = 0; i < n; i++) all.push([i, -1], [i, n], [n, i], [-1, i]);
+    const others = shuf(all.filter(([x, y]) => !(x === e.x && y === e.y) && !(x === -1 && y === r0))), near = others.filter(([x, y]) => (x === n && y === r0) || Math.abs(x - e.x) + Math.abs(y - e.y) === 1);
+    const pts = []; for (const q of [...near, ...others]) if (pts.length < 3 && !pts.some(p => same(p, q))) pts.push(q);
+    // im Uhrzeigersinn beschriften
+    const lab = [[e.x, e.y], ...pts].sort((a, b) => Math.atan2(a[1] - (n - 1) / 2, a[0] - (n - 1) / 2) - Math.atan2(b[1] - (n - 1) / 2, b[0] - (n - 1) / 2)), nam = ['Eule', 'Stern', 'Mond', 'Pilz'], em = ['🦉', '⭐', '🌙', '🍄'];
+    const ox = 120, oy = 34, P = (x, y) => [ox + x * s + s / 2, oy + y * s + s / 2];
+    const mir = (cx, cy, m, q = 12) => `<path d="M${cx - q},${m === '/' ? cy + q : cy - q} L${cx + q},${m === '/' ? cy - q : cy + q}" stroke="#2e5fa8" stroke-width="5" stroke-linecap="round"/>`;
+    let im = `<rect x="${ox}" y="${oy}" width="${n * s}" height="${n * s}" fill="#fffdf5" stroke="#6b4a2b" stroke-width="2.5"/>` + [...Array(n - 1)].map((_, i) => `<path d="M${ox + (i + 1) * s},${oy} v${n * s} M${ox},${oy + (i + 1) * s} h${n * s}" stroke="#e0d3b8" stroke-width="1.2"/>`).join('');
+    g.forEach((r, y) => r.forEach((m, x) => { if (m) im += mir(...P(x, y), m); }));
+    const [sx, sy] = P(-1, r0); im += `<path d="M${sx - 10},${sy} H${sx + 24}" stroke="#e2413b" stroke-width="4"/><path d="M${sx + 32},${sy} l-10,-6 v12Z" fill="#e2413b"/>`;
+    lab.forEach(([x, y], i) => { const [a, b] = P(x, y); im += `<text x="${a}" y="${b + 8}" font-size="23" text-anchor="middle">${em[i]}</text>`; });
+    // kleines Beispiel
+    im += `<rect x="4" y="${oy}" width="66" height="66" rx="6" fill="#f3ecff" stroke="#9a5bd1" stroke-width="1.5"/>${mir(44, oy + 40, '/')}<path d="M10,${oy + 40} H44 V${oy + 14}" stroke="#e2413b" stroke-width="3" fill="none"/><path d="M44,${oy + 6} l-6,10 h12Z" fill="#e2413b"/><text x="37" y="${oy + 82}" font-size="12" text-anchor="middle" fill="#5b3a1a">Beispiel</text>`;
+    const w = lab.findIndex(([x, y]) => x === e.x && y === e.y);
+    return mk('Der rote Zauberstrahl fliegt geradeaus. An jedem Spiegel biegt er ab, so wie im kleinen Beispiel. <b>Wo</b> kommt er heraus?', svg(ox + n * s + 36, oy + n * s + 34, im), nam[w], nam.filter((_, i) => i !== w), x => em[nam.indexOf(x)] + ' ' + x);
+  }
+};
+
+// 7 Münze umlegen: in jeder Reihe und Spalte genau 2
+G.umlegen = d => {
+  const n = d < 2 ? 3 : d === 2 ? 4 : 5, s = 38;
+  for (; ;) {
+    const p = shuf([...Array(n).keys()]), q = shuf([...Array(n).keys()]); if (p.some((x, i) => x === q[i])) continue;
+    const g = [...Array(n)].map((_, y) => [...Array(n)].map((_, x) => p[y] === x || q[y] === x)), on = [], off = [];
+    g.forEach((r, y) => r.forEach((v, x) => (v ? on : off).push([x, y])));
+    const [fx, fy] = pick(on), t = pick(off.filter(([x, y]) => x !== fx && y !== fy)); if (!t) continue;
+    const coins = shuf([...on.filter(c => !same(c, [fx, fy])), t]), a = coins.findIndex(c => same(c, t)) + 1;
+    const img = svg(n * s + 8, n * s + 8, `<rect x="3" y="3" width="${n * s + 2}" height="${n * s + 2}" rx="5" fill="#6b4a2b"/>` + g.map((r, y) => r.map((_, x) => `<rect x="${5 + x * s}" y="${5 + y * s}" width="${s - 2}" height="${s - 2}" fill="#fff8e6"/>`).join('')).join('') + coins.map(([x, y], i) => `<circle cx="${4 + x * s + s / 2}" cy="${4 + y * s + s / 2}" r="14" fill="#ffc83d" stroke="#8a5a00" stroke-width="2.5"/><text x="${4 + x * s + s / 2}" y="${10 + y * s + s / 2}" font-size="16" font-weight="800" text-anchor="middle" fill="#4a2f00">${i + 1}</text>`).join(''));
+    const nb = coins.map((c, i) => [c, i + 1]).filter(([c, i]) => i !== a && (c[0] === t[0] || c[1] === t[1])).map(z => z[1]);
+    return mk('In jeder Reihe → und in jeder Spalte ↓ sollen genau <b>2 Münzen</b> liegen. Eine Münze liegt falsch und muss auf ein anderes Feld. Welche?', `<div style="width:100%;max-width:${n * 48 + 40}px;margin:0 auto">${img}</div>`, a, shuf(nb).slice(0, 3).concat([...Array(coins.length)].map((_, i) => i + 1).filter(i => i !== a && !nb.includes(i)).slice(0, 3 - Math.min(3, nb.length))), x => 'Münze ' + x);
+  }
+};
+
+// 8 Kistenstapel: was muss man wegräumen?
+G.kisten = d => {
+  const rows = d < 2 ? 3 : 4, base = d < 2 ? 4 : 5, lo = d < 2 ? 2 : d === 2 ? 3 : 5, hi = d < 2 ? 3 : d === 2 ? 5 : 8, w = 58, h = 36;
+  for (; ;) {
+    const g = [Array(base).fill(true)]; for (let r = 1; r < rows; r++) g.push([...Array(base - r)].map((_, i) => g[r - 1][i] && g[r - 1][i + 1] && Math.random() < .85));
+    const r = ri(0, 1), i = ri(0, base - r - 1); if (!g[r][i]) continue;
+    const seen = new Set(), up = (a, b) => { for (const q of [b - 1, b]) if (g[a + 1] && g[a + 1][q] && !seen.has((a + 1) + ':' + q)) { seen.add((a + 1) + ':' + q); up(a + 1, q); } }; up(r, i);
+    const ans = seen.size, tot = g.flat().filter(Boolean).length; if (ans < lo || ans > hi || tot - 1 === ans) continue;
+    const top = g.filter(x => x.some(Boolean)).length;
+    const img = svg(base * w + 8, top * h + 10, g.map((ro, a) => ro.map((v, b) => { if (!v) return ''; const x = 4 + a * w / 2 + b * w, y = 5 + (top - 1 - a) * h, T = a === r && b === i; return `<rect x="${x}" y="${y}" width="${w - 2}" height="${h - 1}" rx="3" fill="${T ? '#ffd45a' : '#c18a4d'}" stroke="#4a2f14" stroke-width="2"/>${T ? IC.book(x + w / 2 - 1, y + h / 2, 30) : `<path d="M${x + 5},${y + 9} h${w - 12} M${x + 5},${y + h - 10} h${w - 12}" stroke="#8a5a2b" stroke-width="2"/>`}`; }).join('')).join(''));
+    return mk('Das Zauberbuch liegt in der gelben Kiste. Man darf eine Kiste nur wegnehmen, wenn <b>nichts mehr auf ihr steht</b>. Wie viele Kisten muss Mathematicus wegräumen, bis die gelbe Kiste frei ist?', `<div style="width:100%;max-width:${top === 4 ? 370 : 400}px;margin:0 auto">${img}</div>`, ans, [ans + 1, ans - 1, ans + 2, tot - 1, rows - 1 - r]);
+  }
+};
+
+// 9 Fliesen hinter dem Bild
+G.fliesen = d => {
+  const a = d < 2 ? ri(3, 4) : d === 2 ? ri(4, 6) : ri(6, 8), b = d < 2 ? ri(2, 3) : d === 2 ? ri(3, 4) : ri(4, 6), l = ri(1, 2), r = ri(1, 2), t = 1, u = ri(1, 2), W = a + l + r, H = b + t + u, s = 24;
+  const x = 3 + l * s, y = 3 + t * s, img = svg(W * s + 6, H * s + 6, [...Array(W * H)].map((_, i) => { const p = i % W, q = Math.floor(i / W); return `<rect x="${3 + p * s}" y="${3 + q * s}" width="${s}" height="${s}" fill="${(p + q) % 2 ? '#9fd3e6' : '#fffdf5'}" stroke="#55808f" stroke-width="1.2"/>`; }).join('') + `<rect x="${x}" y="${y}" width="${a * s}" height="${b * s}" fill="#3a2a6a" stroke="#ffc83d" stroke-width="3"/><text x="${x + a * s / 2}" y="${y + b * s / 2 + 12}" font-size="36" text-anchor="middle">🧙</text>`);
+  return mk('An der gefliesten Wand hängt ein Bild von Mathematicus. Wie viele Fliesen sind <b>ganz hinter dem Bild</b> versteckt?', img, a * b, [a * b + a, a * b - b, a * b + b, W * H - a * b, a + b, (a + 1) * (b + 1)]);
+};
+
+// 10 Viererblock mit der größten Summe
+G.vierer = d => {
+  const n = d < 3 ? 3 : 4, hi = d < 2 ? 5 : d === 2 ? 9 : 5, s = 36;
+  for (; ;) {
+    const g = [...Array(n)].map(() => [...Array(n)].map(() => ri(1, hi))), S = []; for (let y = 0; y < n - 1; y++) for (let x = 0; x < n - 1; x++) S.push({ x, y, v: g[y][x] + g[y][x + 1] + g[y + 1][x] + g[y + 1][x + 1] });
+    const M = Math.max(...S.map(q => q.v)), ex = S.find(q => q.x === 0 && q.y === n - 2); if (ex.v === M || new Set(S.map(q => q.v)).size < 4) continue;
+    const e = [g[n - 2][0], g[n - 2][1], g[n - 1][0], g[n - 1][1]];
+    const img = svg(n * s + 8, n * s + 8, g.map((r, y) => r.map((v, x) => `<rect x="${4 + x * s}" y="${4 + y * s}" width="${s}" height="${s}" fill="${x < 2 && y >= n - 2 ? '#fff1b8' : '#fffdf5'}" stroke="#6b4a2b" stroke-width="1.8"/><text x="${4 + x * s + s / 2}" y="${11 + y * s + s / 2}" font-size="20" font-weight="700" text-anchor="middle" fill="#2b241c">${v}</text>`).join('')).join('') + `<rect x="4" y="${4 + (n - 2) * s}" width="${2 * s}" height="${2 * s}" fill="none" stroke="#e08a00" stroke-width="4"/>`);
+    return mk(`4 Felder, die ein Quadrat bilden, heißen Viererblock. Der gelbe Viererblock hat die Summe ${e.join(' + ')} = ${ex.v}. Welche Summe hat der Viererblock mit der <b>größten</b> Summe?`, `<div style="width:100%;max-width:${n === 3 ? 198 : 216}px;margin:0 auto">${img}</div>`, M, [...S.map(q => q.v).filter(v => v !== M).sort((a, b) => b - a).slice(0, 3), M + 1]);
+  }
+};
+
+// 11 Verwischte Ziffern in drei Nachbarzahlen
+G.wisch = d => {
+  const k = d < 2 ? 2 : d === 2 ? 3 : 4;
+  for (; ;) {
+    const st = d < 2 ? ri(1, 9) * 10 + ri(1, 9) : d === 2 ? ri(1, 9) * 100 + ri(0, 9) * 10 + ri(3, 9) : ri(1, 8) * 100 + pick([97, 98, 99, 98]); if (d < 2 && (st > 97 || st % 10 < 7)) continue;
+    const nums = [st, st + 1, st + 2].map(String), L = nums[0].length; if (nums.some(q => q.length !== L)) continue;
+    const all = nums.flatMap((q, i) => [...q].map((_, j) => i + ':' + j)), hid = shuf(all).slice(0, k); if (nums.some((q, i) => [...q].every((_, j) => hid.includes(i + ':' + j)))) continue;
+    if (nums.every((q, i) => ![...q].some((_, j) => hid.includes(i + ':' + j))) || new Set(hid.map(h => h[0])).size < 2) continue;
+    let hits = 0; for (let v = 10 ** (L - 1); v + 2 < 10 ** L; v++) if ([v, v + 1, v + 2].every((q, i) => [...String(q)].every((c, j) => hid.includes(i + ':' + j) || c === nums[i][j]))) hits++;
+    if (hits !== 1) continue;
+    const miss = all.filter(h => hid.includes(h)).map(h => +nums[h[0]][h[2]]), f = a => a.join(', '), wrong = [];
+    while (wrong.length < 3) { const w = miss.slice(), i = ri(0, k - 1); w[i] = (w[i] + pick([1, 9])) % 10; if (Math.random() < .4) { const j = ri(0, k - 1); w[j] = (w[j] + 1) % 10; } if (!same(w, miss) && !wrong.some(z => same(z, w))) wrong.push(w); }
+    let x = 6, im = ''; nums.forEach((q, i) => { [...q].forEach((c, j) => { im += hid.includes(i + ':' + j) ? `<path d="M${x + 3},16 q9,-9 19,-1 q7,9 1,19 q3,12 -9,13 q-12,3 -14,-7 q-5,-13 3,-24Z" fill="#8a7ab5"/>` : `<text x="${x + 13}" y="43" font-size="36" font-weight="800" text-anchor="middle" fill="#fff">${c}</text>`; x += 27; }); if (i < 2) { im += `<text x="${x + 4}" y="43" font-size="32" fill="#fff">,</text>`; x += 26; } });
+    return mk('An der Tafel standen drei Zahlen, die beim Zählen <b>direkt aufeinander folgen</b>. Der Kater hat einige Ziffern verwischt. Welche Ziffern fehlen (von links nach rechts)?', svg(x + 6, 60, `<rect x="0" y="0" width="${x + 6}" height="60" rx="8" fill="#23443a"/>${im}`), f(miss), wrong.map(f));
+  }
+};
+
+// 12 Zahlenhüpfer: immer zur Nachbarzahl, die um k größer ist
+G.huepfer = d => {
+  const n = d < 2 ? 3 : 4, k = d < 2 ? pick([2, 3]) : d === 2 ? pick([3, 4, 5]) : pick([6, 7, 8]), m = d < 2 ? ri(4, 5) : ri(5, 7), s = 38, D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (; ;) {
+    const st = ri(1, 9), path = [[ri(0, n - 1), ri(0, n - 1)]];
+    while (path.length < m) { const [x, y] = path[path.length - 1], nb = D.map(([a, b]) => [x + a, y + b]).filter(q => q[0] >= 0 && q[1] >= 0 && q[0] < n && q[1] < n && !path.some(p => same(p, q))); if (!nb.length) break; path.push(pick(nb)); }
+    if (path.length < m) continue;
+    const g = [...Array(n)].map(() => Array(n).fill(null)), used = new Set(); path.forEach(([x, y], i) => { g[y][x] = st + i * k; used.add(st + i * k); });
+    const last = st + (m - 1) * k, [lx, ly] = path[m - 1], far = []; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (g[y][x] === null && Math.abs(x - lx) + Math.abs(y - ly) > 1) far.push([x, y]);
+    if (far.length) { const [x, y] = pick(far); g[y][x] = last + k; } used.add(last + k);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (g[y][x] === null) { let v; do v = ri(1, last + k + 4); while (used.has(v)); used.add(v); g[y][x] = v; }
+    const img = svg(n * s + 8, n * s + 8, g.map((r, y) => r.map((v, x) => `<rect x="${4 + x * s}" y="${4 + y * s}" width="${s}" height="${s}" fill="${same([x, y], path[0]) ? '#b9ec9a' : '#fffdf5'}" stroke="#6b4a2b" stroke-width="1.8"/><text x="${4 + x * s + s / 2}" y="${11 + y * s + s / 2}" font-size="19" font-weight="700" text-anchor="middle" fill="#2b241c">${v}</text>`).join('')).join(''));
+    return mk(`Der Zauberfrosch sitzt auf der grünen ${st}. Er hüpft immer nach oben, unten, links oder rechts auf die Nachbarzahl, die um <b>${k} größer</b> ist, solange es geht. Auf welcher Zahl bleibt er sitzen?`, `<div style="width:100%;max-width:${n === 3 ? 198 : 216}px;margin:0 auto">${img}</div>`, last, [last - k, last + k, last - 2 * k, last + 1]);
+  }
+};
+
+// 13 Zauberblüte: Blätter mit gleichem Ergebnis
+G.bluete = d => {
+  const n = d < 2 ? 5 : 6, N = pick(d < 2 ? [10, 12, 14, 15, 18] : d === 2 ? [12, 16, 18, 20, 24] : [12, 18, 20, 24, 30, 36]);
+  const mkT = v => { const T = [() => { const a = ri(2, v - 2); return `${a} + ${v - a}`; }, () => { const a = ri(2, 9); return `${v + a} − ${a}`; }]; if (d > 1) { const f = []; for (let a = 2; a <= 10; a++) if (v % a === 0 && v / a >= 2 && v / a <= 10) f.push(a); if (f.length) T.push(() => { const a = pick(f); return `${a} · ${v / a}`; }, () => { const a = pick(f); return `${a} · ${v / a}`; }); } if (d > 2) T.push(() => { const a = pick([2, 10]); return `${v * a} : ${a}`; }); return pick(T)(); };
+  const c = ri(2, n - 2), vals = shuf([...Array(c).fill(N), ...[...Array(n - c)].map(() => N + pick([-2, -1, 1, 2, -10, 10].filter(q => N + q > 4)))]), tx = []; for (const v of vals) { let t; do t = mkT(v); while (tx.includes(t)); tx.push(t); }
+  const img = svg(300, 270, tx.map((t, i) => { const a = i * 360 / n - 90, x = 150 + 84 * Math.cos(a * Math.PI / 180), y = 135 + 84 * Math.sin(a * Math.PI / 180); return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="48" ry="${n === 5 ? 44 : 39}" fill="#ffe3f1" stroke="#b0457f" stroke-width="2.2" transform="rotate(${a} ${x.toFixed(1)} ${y.toFixed(1)})"/>`; }).join('') + tx.map((t, i) => { const a = i * 360 / n - 90, x = 150 + 87 * Math.cos(a * Math.PI / 180), y = 135 + 87 * Math.sin(a * Math.PI / 180); return `<text x="${x.toFixed(1)}" y="${(y + 6).toFixed(1)}" font-size="18" font-weight="700" text-anchor="middle" fill="#2b241c">${t}</text>`; }).join('') + `<circle cx="150" cy="135" r="28" fill="#ffc83d" stroke="#8a5a00" stroke-width="2.5"/><text x="150" y="143" font-size="22" font-weight="800" text-anchor="middle" fill="#4a2f00">${N}</text>`);
+  return mk(`In der Mitte der Zauberblüte steht die ${N}. Wie viele Blütenblätter haben das <b>Ergebnis ${N}</b>?`, `<div style="width:100%;max-width:300px;margin:0 auto">${img}</div>`, c, [c - 1, c + 1, c + 2, n]);
+};
+
+// 14 Lange und kurze Sprünge am Zahlenstrahl
+G.spruenge = d => {
+  const [a, b] = pick(d < 2 ? [[2, 1], [3, 1]] : d === 2 ? [[3, 1], [4, 2], [4, 1]] : [[4, 1], [4, 2], [6, 2]]), c = a + 2 * b, m = d < 2 ? ri(2, 4) : ri(3, 5), ext = d === 3 ? 1 : 0, Z = m * c + ext * a, ans = 3 * m + ext;
+  const u = 300 / (2 * c), X = v => 20 + v * u, arc = (p, q) => `<path d="M${X(p)},62 Q${X((p + q) / 2)},${62 - (q - p) * u * .9 - 12} ${X(q)},62" stroke="#e2413b" stroke-width="3" fill="none"/>`;
+  const img = svg(345, 100, arc(0, a) + arc(a, a + b) + arc(a + b, c) + `<text x="${X(0)}" y="50" font-size="24" text-anchor="middle">🐸</text><path d="M12,64 H338 l-9,-6 m9,6 l-9,6" stroke="#333" stroke-width="2.5" fill="none"/>` + [...Array(2 * c + 1)].map((_, v) => `<path d="M${X(v)},58 v12" stroke="#333" stroke-width="${v ? 1.5 : 2.5}"/>`).join('') + [0, a, a + b, c].map(v => `<text x="${X(v)}" y="90" font-size="17" font-weight="700" text-anchor="middle" fill="#2b241c">${v}</text>`).join(''));
+  return mk(`Der Zauberfrosch hüpft von der 0 bis zur <b>${Z}</b>. Er macht immer einen langen Sprung und dann zwei kurze Sprünge, dann wieder einen langen und so weiter. Wie viele Sprünge macht er insgesamt?`, img, ans, [ans + 1, ans - 1, m, ans + 3, ans - 2, 2 * m]);
+};
+
+// 15 Kugel im Kreis weiterwerfen
+G.kreis = d => {
+  const n = d < 2 ? pick([6, 7, 8]) : pick([7, 9]), k = d < 2 ? 2 : pick(n === 7 ? [2, 3] : [2, 4]), w = d < 2 ? ri(3, 4) : d === 2 ? ri(4, 5) : n - 1, at = t => (t * k) % n + 1, ans = at(w);
+  const P = i => { const a = (i - 1) * 2 * Math.PI / n - Math.PI / 2; return [130 + 92 * Math.cos(a), 118 + 92 * Math.sin(a)]; }, [x1, y1] = P(1), [x2, y2] = P(1 + k), L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, ex = x2 - ux * 21, ey = y2 - uy * 21;
+  const img = svg(260, 236, `<path d="M${x1 + ux * 20},${y1 + uy * 20} L${ex},${ey}" stroke="#e2413b" stroke-width="4"/><path d="M${ex + ux * 2},${ey + uy * 2} L${ex - ux * 11 - uy * 7},${ey - uy * 11 + ux * 7} L${ex - ux * 11 + uy * 7},${ey - uy * 11 - ux * 7}Z" fill="#e2413b"/>` + [...Array(n)].map((_, i) => { const [x, y] = P(i + 1); return `<circle cx="${x}" cy="${y}" r="17" fill="${i ? '#dfeaff' : '#b9ec9a'}" stroke="#2e5fa8" stroke-width="2.2"/><text x="${x}" y="${y + 7}" font-size="19" font-weight="800" text-anchor="middle" fill="#1b2b4b">${i + 1}</text>`; }).join(''));
+  const base = `${n} Lehrlinge stehen im Kreis. Kind 1 wirft die Zauberkugel zu Kind ${1 + k}. So geht es in Pfeilrichtung weiter: immer <b>${k} Plätze</b> weiter. `;
+  return mk(base + (d === 3 ? 'Jedes Kind wirft genau einmal. Welches Kind wirft <b>als letztes</b>?' : `Welches Kind hat die Kugel nach <b>${w} Würfen</b>?`), `<div style="width:100%;max-width:235px;margin:0 auto">${img}</div>`, ans, [at(w - 1), at(w + 1), at(w - 2), ans % n + 1, (ans + n - 2) % n + 1], x => 'Kind ' + x);
+};
+
+// 16 Besenrennen: überholen
+G.besen = d => {
+  const n = d < 3 ? 4 : 5, kE = d < 2 ? 1 : 2, nam = { 2: 'Der Zweite', 3: 'Der Dritte', 4: 'Der Vierte', 5: 'Der Letzte' };
+  for (; ;) {
+    const ev = [...Array(kE)].map(() => { const p = ri(2, n); return [p, p === 2 ? 1 : ri(1, Math.min(2, p - 1))]; });
+    const go = E => E.reduce((o, [p, j]) => { const a = o.slice(), [x] = a.splice(p - 1, 1); a.splice(p - 1 - j, 0, x); return a; }, [...Array(n)].map((_, i) => i + 1));
+    const R = go(ev); if (R.every((v, i) => v === i + 1) || (kE === 2 && same(go(ev.slice(0, 1)), R))) continue;
+    const say = ([p, j], i) => `${i ? 'Danach überholt ' : ''}${i ? (p === n ? 'der, der jetzt Letzter ist,' : `der, der jetzt ${['', '', 'Zweiter', 'Dritter', 'Vierter'][p]} ist,`) : (p === n ? 'Der Letzte' : nam[p]) + ' überholt'} ${j === 1 ? 'einen Besen' : 'zwei Besen'}.`;
+    const f = a => a.join(' – '), wr = [], add = w => { if (!same(w, R) && !wr.some(z => same(z, w))) wr.push(w); };
+    if (kE === 2) add(go([ev[0]])); add(R.slice().reverse()); shuf(ev).forEach(([p, j]) => { add(go(ev.map(e => e[0] === p ? [p, j === 1 && p > 2 ? 2 : 1] : e))); });
+    while (wr.length < 3) { const w = R.slice(), i = ri(0, n - 2); [w[i], w[i + 1]] = [w[i + 1], w[i]]; add(w); }
+    const img = svg(n * 62 + 66, 62, `<text x="26" y="42" font-size="32" text-anchor="middle">🏁</text>` + [...Array(n)].map((_, i) => { const x = 84 + i * 62; return `<path d="M${x - 24},44 h36" stroke="#6b4a2b" stroke-width="4.5" stroke-linecap="round"/><path d="M${x + 12},44 l16,-8 v16Z" fill="#d8a35c" stroke="#6b4a2b" stroke-width="1.5"/><circle cx="${x - 6}" cy="25" r="16" fill="${PAL[i]}" stroke="#333" stroke-width="2"/><text x="${x - 6}" y="32" font-size="19" font-weight="800" text-anchor="middle" fill="${i === 2 ? '#222' : '#fff'}">${i + 1}</text>`; }).join(''));
+    return mk(`Besenrennen! Besen 1 führt, dahinter fliegen ${[...Array(n - 1)].map((_, i) => i + 2).join(', ').replace(/, (\d)$/, ' und $1')}. ${ev.map(say).join(' ')} In welcher Reihenfolge fliegen sie ins Ziel?`, img, f(R), wr.slice(0, 3).map(f));
+  }
+};
+
+// 17 Marienkäfer-Paare
+const bug = (x, y, n) => { const L = Math.ceil(n / 2), R = n - L, col = (c, sx) => [...Array(c)].map((_, i) => `<circle cx="${x + sx * (c === 3 && i === 1 ? 12 : 8.5)}" cy="${y + 3 + (i - (c - 1) / 2) * (c > 3 ? 8 : 10.5)}" r="3.3" fill="#1b1b1b"/>`).join(''); return `<circle cx="${x}" cy="${y - 19}" r="8.5" fill="#1b1b1b"/><circle cx="${x}" cy="${y + 2}" r="20" fill="#e8453c" stroke="#1b1b1b" stroke-width="2"/><path d="M${x},${y - 18} v40" stroke="#1b1b1b" stroke-width="2"/>${col(L, -1)}${col(R, 1)}`; };
+G.kaefer = d => {
+  const m = d < 2 ? 4 : d === 2 ? 5 : 6, k = d < 2 ? 1 : d === 2 ? 2 : 3, v = shuf([1, 2, 3, 4, 5, 6, 7]).slice(0, m), miss = v.slice(0, k), show = shuf([...v, ...v.slice(k)]), ans = miss.reduce((a, b) => a + b), tot = 2 * m, per = m;
+  const img = svg(per * 50 + 6, 112, [...show, ...Array(k).fill(null)].map((q, i) => { const x = 28 + (i % per) * 50, y = 31 + Math.floor(i / per) * 54; return q === null ? `<circle cx="${x}" cy="${y + 2}" r="20" fill="#fff6c9" stroke="#c98d00" stroke-width="2" stroke-dasharray="4 3"/><text x="${x}" y="${y + 10}" font-size="22" font-weight="800" text-anchor="middle" fill="#c0392b">?</text>` : bug(x, y, q); }).join(''));
+  return mk(`Immer <b>2 Marienkäfer</b> sollen gleich viele Punkte haben. ${k === 1 ? 'Ein Käfer hat noch keine Punkte. Wie viele Punkte braucht er?' : `${k} Käfer haben noch keine Punkte. Wie viele Punkte brauchen sie <b>zusammen</b>?`}`, img, ans, k === 1 ? v.slice(1) : [ans + 1, ans - 1, ans + 2, miss[0], ans * 2]);
+};
+
+// 18 Wer hat sich geirrt?
+G.geirrt = d => {
+  const N = d < 2 ? ri(21, 98) : ri(123, 987), z = [...String(N)].map(Number), q = z.reduce((a, b) => a + b), e = z[z.length - 1], t = z[z.length - 2], L = z.length;
+  const S = [
+    [`Die Einerziffer ist ${e}.`, `Die Einerziffer ist ${t !== e ? t : (e + 1) % 10}.`],
+    [`Die Zehnerziffer ist ${t}.`, `Die Zehnerziffer ist ${t !== e ? e : (t + 1) % 10}.`],
+    [`Wenn man alle Ziffern addiert, kommt ${q} heraus.`, `Wenn man alle Ziffern addiert, kommt ${q + pick([-1, 1, 2])} heraus.`],
+    [`Die Zahl ist ${N % 2 ? 'ungerade' : 'gerade'}.`, `Die Zahl ist ${N % 2 ? 'gerade' : 'ungerade'}.`],
+    [`Die Zahl ist größer als ${N - ri(1, 9)}.`, `Die Zahl ist größer als ${N + ri(1, 9)}.`],
+    [`Die Zahl ist kleiner als ${N + ri(1, 9)}.`, `Die Zahl ist kleiner als ${N - ri(1, 9)}.`]];
+  const dis = new Set(z).size === L; S.push(dis ? ['Alle Ziffern sind verschieden.', 'Zwei Ziffern sind gleich.'] : ['Zwei Ziffern sind gleich.', 'Alle Ziffern sind verschieden.']);
+  if (d > 1) S.push([`Die nächste Zahl beim Zählen ist ${N + 1}.`, `Die nächste Zahl beim Zählen ist ${N + (e === 9 ? 11 : 10)}.`]);
+  if (d > 2) S.push([`Bis zum nächsten Hunderter fehlen ${100 - N % 100}.`, `Bis zum nächsten Hunderter fehlen ${100 - N % 100 + pick([10, -10].filter(w => 100 - N % 100 + w > 0))}.`]);
+  const use = shuf(S.filter(x => N % 100 || !/Hunderter/.test(x[0]))).slice(0, 4), w = ri(0, 3), ns = kids(4);
+  return mk(`An der Tafel steht die Zahl <b>${N}</b>. ${use.map((s, i) => `<br>${ns[i]}: „${s[i === w ? 1 : 0]}“`).join('')}<br>Wer hat sich <b>geirrt</b>?`, '', ns[w], ns.filter((_, i) => i !== w));
+};
+
+// 19 Balken zersägen
+G.saegen = d => {
+  const plank = (c, l) => svg(300, c * 24 + 10, [...Array(c)].map((_, i) => `<rect x="10" y="${6 + i * 24}" width="280" height="17" rx="3" fill="#d8a35c" stroke="#6b4a2b" stroke-width="2"/><path d="M20,${12 + i * 24} h70 M110,${17 + i * 24} h90 M215,${12 + i * 24} h60" stroke="#a8763c" stroke-width="1.6"/>`).join(''));
+  if (d < 2) { const p = ri(4, 9); return mk(`Mathematicus zersägt einen langen Balken in <b>${p} Stücke</b>. Wie oft muss er sägen?`, plank(1), p - 1, [p, p + 1, p - 2, 2 * p]); }
+  if (d === 2) { const b = ri(2, 4), p = ri(3, 5); return mk(`Mathematicus hat ${b} Balken. Jeden zersägt er in <b>${p} Stücke</b>. Wie oft muss er insgesamt sägen? (Er sägt immer nur einen Balken.)`, plank(b), b * (p - 1), [b * p, b * p - 1, b + p, b * (p - 1) + 1, p - 1]); }
+  const b = ri(2, 4), s = pick([1, 2, 3]), p = ri(3, 5); return mk(`Mathematicus hat ${b} Balken. Jeder Balken ist ${s * p} Meter lang. Er sägt daraus Stücke, die alle <b>${s} Meter</b> lang sind. Wie oft muss er insgesamt sägen? (Er sägt immer nur einen Balken.)`, plank(b), b * (p - 1), [b * p, b * p - 1, p - 1, b * (p - 1) + 1, b + p]);
+};
+
+// 20 Zwei Kästchen: welche Zahlen passen?
+G.kaestchen = d => {
+  const v = d < 2 ? 0 : d === 2 ? pick([0, 1]) : pick([1, 2]), df = ri(2, d < 2 ? 4 : 7), a = d < 2 ? ri(10, 25) : ri(20, 60), bx = '<span class="q" style="min-width:46px">&nbsp;</span>', f = p => `${p[0]} und ${p[1]}`;
+  // v0: a + x = (a+df) + y → x − y = df · v1: (a+df) − x = a − y → x − y = df · v2: a + x = b − y → x + y = b − a
+  const sum = ri(9, 14), ok = v < 2 ? (x, y) => x - y === df : (x, y) => x + y === sum, gen = () => [ri(1, 12), ri(1, 12)];
+  let r; do r = gen(); while (!ok(...r) || (v < 2 && r[1] < 1) || r[0] === r[1]);
+  const wr = []; while (wr.length < 3) { const w = gen(), D = v < 2 ? Math.abs(Math.abs(w[0] - w[1]) - df) : Math.abs(w[0] + w[1] - sum); if (D < 1 || D > 3 || w[0] === w[1] || (v < 2 && w[0] < w[1]) || wr.some(z => same(z, w))) continue; wr.push(w); }
+  const [l, m, q, o] = v === 0 ? [a, '+', a + df, '+'] : v === 1 ? [a + df, '−', a, '−'] : [a, '+', a + sum, '−'];
+  return mk('Links und rechts vom Gleichheitszeichen soll <b>dasselbe</b> herauskommen. Welche Zahlen gehören in die Kästchen (erst links, dann rechts)?', `<div class="seq" style="align-items:center;font-size:32px"><b>${l}</b><b>${m}</b>${bx}<b>=</b><b>${q}</b><b>${o}</b>${bx}</div>`, f(r), wr.map(f));
+};
+
 const POOLS = [
   /* 1–10  */ [['zaehl', 0], ['muster', 0], ['formen', 0], ['mehr', 0], ['waage1', 0], ['halb', 0], ['wuerfel2', 0], ['nicht', 0], ['denk', 0], ['stapel', 0], ['reihe', 0], ['groesste', 0], ['zwischen', 0]],
   /* 11–20 */ [['zaehl', 1], ['muster', 1], ['formen', 1], ['mehr', 1], ['waage1', 1], ['halb', 1], ['wuerfel2', 1], ['nicht', 1], ['denk', 1], ['stapel', 1], ['reihe', 1], ['groesste', 1], ['zwischen', 1]],
   /* 21–30 */ [['kessel', 0], ['karte', 0], ['strahl', 0], ['count', 0], ['dice', 0], ['clock', 0], ['seq', 0], ['week', 1], ['legs', 0], ['share', 0], ['stairs', 0], ['sticks', 0], ['chain', 0], ['half', 0], ['venn', 0], ['compare', 0], ['picEq', 0], ['tangle', 0], ['beads', 0], ['diceOpp', 0], ['gridcount', 0]],
-  /* 31–40 */ [['kessel', 0], ['karte', 1], ['strahl', 1], ['count', 1], ['dice', 1], ['clock', 1], ['seq', 1], ['swap', 1], ['walk', 1], ['legs', 1], ['share', 1], ['balance', 1], ['stairs', 1], ['sym', 1], ['coins', 1], ['picEq', 1], ['tangle', 1], ['venn', 1], ['lineup', 0], ['lineup', 1], ['compare', 0], ['chain', 1], ['half', 1], ['iso', 1], ['sticks', 1], ['triangle', 1], ['beads', 0]],
-  /* 41–50 */ [['kessel', 1], ['karte', 1], ['strahl', 1], ['dice', 2], ['count', 2], ['clock', 2], ['seq', 2], ['week', 2], ['swap', 2], ['walk', 2], ['legs', 2], ['share', 2], ['balance', 2], ['stairs', 2], ['sym', 2], ['coins', 1], ['bigres', 1], ['picEq', 2], ['venn', 2], ['lineup', 2], ['compare', 1], ['iso', 2], ['tilt', 1], ['packs', 1], ['rooms', 1], ['triangle', 2], ['beads', 1], ['wand', 1], ['gridcount', 1]],
-  /* 51–60 */ [['kessel', 2], ['karte', 2], ['strahl', 2], ['cookies', 1], ['double', 1], ['combo', 1], ['magic', 1], ['digitcount', 1], ['ages', 1], ['twoScales', 1], ['handshake', 1], ['fence', 1], ['squares', 1], ['bigodd', 1], ['tilt', 2], ['rooms', 2], ['clock', 3], ['seq', 3], ['week', 3], ['walk', 3], ['stairs', 3], ['coins', 2], ['diceOpp', 1], ['packs', 2]],
-  /* 61–70 */ [['cookies', 2], ['double', 2], ['combo', 2], ['magic', 2], ['digitcount', 2], ['ages', 2], ['twoScales', 2], ['handshake', 2], ['fence', 2], ['squares', 2], ['swap', 3], ['share', 3], ['sym', 3], ['bigres', 1], ['triangle', 3]],
-  /* 71–80 */ [['cookies', 3], ['double', 3], ['combo', 3], ['magic', 3], ['digitcount', 3], ['handshake', 3], ['squares', 3], ['bigodd', 3], ['twoScales', 2], ['fence', 2], ['ages', 2]],
+  /* 31–40 */ [['windrad', 1], ['kartenweg', 1], ['scheiben', 1], ['folien', 1], ['loch', 1], ['strahlweg', 1], ['umlegen', 1], ['kisten', 1], ['fliesen', 1], ['vierer', 1], ['wisch', 1], ['huepfer', 1], ['bluete', 1], ['spruenge', 1], ['kreis', 1], ['besen', 1], ['kaefer', 1], ['geirrt', 1], ['saegen', 1], ['kaestchen', 1], ['kessel', 0], ['karte', 1], ['strahl', 1], ['count', 1], ['dice', 1], ['clock', 1], ['seq', 1], ['swap', 1], ['walk', 1], ['legs', 1], ['share', 1], ['balance', 1], ['stairs', 1], ['sym', 1], ['coins', 1], ['picEq', 1], ['tangle', 1], ['venn', 1], ['lineup', 0], ['lineup', 1], ['compare', 0], ['chain', 1], ['half', 1], ['iso', 1], ['sticks', 1], ['triangle', 1], ['beads', 0]],
+  /* 41–50 */ [['windrad', 1], ['kartenweg', 1], ['scheiben', 1], ['folien', 1], ['loch', 1], ['strahlweg', 1], ['umlegen', 1], ['kisten', 1], ['fliesen', 1], ['vierer', 1], ['wisch', 1], ['huepfer', 1], ['bluete', 1], ['spruenge', 1], ['kreis', 1], ['besen', 1], ['kaefer', 1], ['geirrt', 1], ['saegen', 1], ['kaestchen', 1], ['kessel', 1], ['karte', 1], ['strahl', 1], ['dice', 2], ['count', 2], ['clock', 2], ['seq', 2], ['week', 2], ['swap', 2], ['walk', 2], ['legs', 2], ['share', 2], ['balance', 2], ['stairs', 2], ['sym', 2], ['coins', 1], ['bigres', 1], ['picEq', 2], ['venn', 2], ['lineup', 2], ['compare', 1], ['iso', 2], ['tilt', 1], ['packs', 1], ['rooms', 1], ['triangle', 2], ['beads', 1], ['wand', 1], ['gridcount', 1]],
+  /* 51–60 */ [['windrad', 2], ['kartenweg', 2], ['scheiben', 2], ['folien', 2], ['loch', 2], ['strahlweg', 2], ['umlegen', 2], ['kisten', 2], ['fliesen', 2], ['vierer', 2], ['wisch', 2], ['huepfer', 2], ['bluete', 2], ['spruenge', 2], ['kreis', 2], ['besen', 2], ['kaefer', 2], ['geirrt', 2], ['saegen', 2], ['kaestchen', 2], ['kessel', 2], ['karte', 2], ['strahl', 2], ['cookies', 1], ['double', 1], ['combo', 1], ['magic', 1], ['digitcount', 1], ['ages', 1], ['twoScales', 1], ['handshake', 1], ['fence', 1], ['squares', 1], ['bigodd', 1], ['tilt', 2], ['rooms', 2], ['clock', 3], ['seq', 3], ['week', 3], ['walk', 3], ['stairs', 3], ['coins', 2], ['diceOpp', 1], ['packs', 2]],
+  /* 61–70 */ [['windrad', 2], ['kartenweg', 2], ['scheiben', 2], ['folien', 2], ['loch', 2], ['strahlweg', 2], ['umlegen', 2], ['kisten', 2], ['fliesen', 2], ['vierer', 2], ['wisch', 2], ['huepfer', 2], ['bluete', 2], ['spruenge', 2], ['kreis', 2], ['besen', 2], ['kaefer', 2], ['geirrt', 2], ['saegen', 2], ['kaestchen', 2], ['cookies', 2], ['double', 2], ['combo', 2], ['magic', 2], ['digitcount', 2], ['ages', 2], ['twoScales', 2], ['handshake', 2], ['fence', 2], ['squares', 2], ['swap', 3], ['share', 3], ['sym', 3], ['bigres', 1], ['triangle', 3]],
+  /* 71–80 */ [['windrad', 3], ['kartenweg', 3], ['scheiben', 3], ['folien', 3], ['loch', 3], ['strahlweg', 3], ['umlegen', 3], ['kisten', 3], ['fliesen', 3], ['vierer', 3], ['wisch', 3], ['huepfer', 3], ['bluete', 3], ['spruenge', 3], ['kreis', 3], ['besen', 3], ['kaefer', 3], ['geirrt', 3], ['saegen', 3], ['kaestchen', 3], ['cookies', 3], ['double', 3], ['combo', 3], ['magic', 3], ['digitcount', 3], ['handshake', 3], ['squares', 3], ['bigodd', 3], ['twoScales', 2], ['fence', 2], ['ages', 2]],
   /* 81–90 */ [['logic', 1], ['buttons', 1], ['twoScales', 2], ['think', 1], ['wall', 1], ['quersumme', 1], ['snail', 1], ['coinways', 1], ['legsRev', 1], ['ageMult', 1], ['seq2', 1], ['magic', 2], ['triangle', 2]],
   /* 91–100 */ [['logic', 2], ['buttons', 2], ['scales3', 2], ['think', 1], ['wall', 1], ['quersumme', 2], ['snail', 2], ['coinways', 1], ['legsRev', 2], ['ageMult', 2], ['seq2', 2], ['magic', 3], ['digitcount', 2], ['triangle', 3]],
   /* 101–110 */ [['logic', 2], ['buttons', 2], ['scales3', 2], ['think', 2], ['wall', 2], ['quersumme', 2], ['snail', 2], ['coinways', 2], ['legsRev', 2], ['ageMult', 2], ['seq2', 2], ['digitcount', 3], ['bigodd', 3]],
   /* 111–120 */ [['logic', 3], ['buttons', 3], ['scales3', 3], ['think', 3], ['wall', 3], ['quersumme', 3], ['snail', 3], ['coinways', 3], ['legsRev', 3], ['ageMult', 2], ['seq2', 3]],
 ];
-const poolFor = L => POOLS[Math.min(POOLS.length - 1, Math.floor((L - 1) / 10))];
+const poolFor = L => POOLS[Math.min(POOLS.length - 1, Math.floor((L === 30 ? L : L - 1) / 10))]; // Ebene 30 bekommt schon die neuen Rätsel
 function puzzleFor(L, avoid) {
   const pool = poolFor(L).filter(([g]) => !avoid || !avoid.includes(g));
   const [g, d] = pick(pool);
